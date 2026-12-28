@@ -1,0 +1,18 @@
+// 录音：默认只放在内存里，刷新就没有；点「保留」才存进当前档案。
+import {h,btn,iconBtn,icon,put,toast,uid,day} from './lib/dom.js';import * as st from './state.js';import {stopAll} from './audio.js';
+let live=null;export const recording=()=>!!live;export const cancelRec=()=>{live?.abort();live=null};
+const WHY={NotAllowedError:'麦克风没有获得允许。可以在浏览器地址栏的权限里打开，或者用下面的文字方式完成。',NotFoundError:'没有找到麦克风。可以用下面的文字方式完成。',NotReadableError:'麦克风被别的程序占用了。关掉那个程序再试，或者用文字方式。'};
+async function begin(onTick){if(!navigator.mediaDevices?.getUserMedia||!self.MediaRecorder)throw new Error('这个浏览器或打开方式不支持录音。可以用文字方式完成。');let stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e){throw new Error(WHY[e.name]||'麦克风打不开（'+e.name+'）。可以用文字方式完成。')}
+ const type=['audio/webm;codecs=opus','audio/mp4','audio/webm'].find(t=>MediaRecorder.isTypeSupported(t))||'';const m=new MediaRecorder(stream,type?{mimeType:type,audioBitsPerSecond:48000}:{});const parts=[];const t0=Date.now();const off=()=>{clearInterval(iv);stream.getTracks().forEach(t=>t.stop())};const iv=setInterval(()=>onTick((Date.now()-t0)/1000),200);m.ondataavailable=e=>e.data.size&&parts.push(e.data);m.start(1000);
+ const o={stop:()=>new Promise(r=>{m.onstop=()=>{off();live=null;r({blob:new Blob(parts,{type:m.mimeType}),sec:Math.round((Date.now()-t0)/1000)})};m.stop()}),abort:()=>{m.onstop=null;try{m.stop()}catch{}off()}};live=o;return o}
+const mmss=s=>`${s/60|0}:${String(Math.floor(s%60)).padStart(2,'0')}`;
+/* 录音控件。opt:{id,label,max,ref 参考文字,onDone} */
+export function recorder(opt){const box=h('div',{class:'rec'}),list=h('div',{class:'takes'});const pid=st.S.pid;const urls=[];
+ const idle=msg=>put(box,h('div',{class:'row'},btn([icon('mic'),'开始录音'],start,'primary'),h('span',{class:'dim small'},msg||'只留在本机；不保留的话，离开这一页就清掉。')));
+ async function start(){stopAll();put(box,h('p',{class:'dim'},'正在打开麦克风…'));let r;try{r=await begin(s=>{clock.textContent=mmss(s)+(opt.max?' / '+mmss(opt.max):'');if(opt.max&&s>=opt.max)stop()})}catch(e){put(box,h('p',{class:'warn-t'},e.message),btn('再试一次',start,'small'));opt.onDenied?.();return}
+  const clock=h('b',{class:'clock'},'0:00');let ended=false;async function stop(){if(ended)return;ended=true;const x=await r.stop();idle('可以再录一遍比较。');take(x)}
+  put(box,h('div',{class:'row live'},h('span',{class:'dot'}),clock,btn([icon('stop'),'停止'],stop,'danger')))}
+ function take(x){const u=URL.createObjectURL(x.blob);urls.push(u);const row=h('div',{class:'take'});const a=h('audio',{controls:true,src:u,preload:'metadata'});let kept=false;let ab=null;const both=opt.demo&&btn('示范和我轮流听',async()=>{if(ab){ab=null;stopAll();a.pause();both.textContent='示范和我轮流听';return}if(live)return toast('请先停止录音。');const me=ab={};both.textContent='停止';const end=()=>{if(ab===me){ab=null;both.textContent='示范和我轮流听'}};for(let i=0;i<2&&ab===me&&row.isConnected;i++){a.pause();const x=await opt.demo();if(ab!==me||!row.isConnected)return;if(x===false)return end();if(typeof x==='string')toast(x,6000);a.currentTime=0;const ok=await new Promise(r=>{a.onended=()=>r(1);a.onpause=()=>{if(!a.ended)r(0)};a.play().catch(()=>r(0))});if(!ok)return end()}end()},'small ghost');
+  const keep=btn('保留',async()=>{if(kept||st.S.pid!==pid)return;const id=uid();const ok=await st.store('recs',id,{id,qid:opt.id,label:opt.label,ref:opt.ref||'',ts:Date.now(),day:day(),sec:x.sec,type:x.blob.type,blob:x.blob});if(ok){kept=true;keep.disabled=true;keep.textContent='已保留';toast('已存到「我的录音」')}else toast('空间不够或存储被禁用，没有存成。可以先下载。')},'small');
+  put(row,a,h('span',{class:'dim small'},x.sec+' 秒'),both,keep,iconBtn('x','删除这一条',()=>{row.remove();URL.revokeObjectURL(u)}));list.prepend(row);opt.onDone?.(x)}
+ idle();const el=h('div',{class:'recorder'},box,list);el.cleanup=()=>{cancelRec();urls.forEach(u=>URL.revokeObjectURL(u))};return el}
