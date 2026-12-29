@@ -38,6 +38,6 @@ export async function schedule(r){const iv=S.set.intervals;const c=await one('sr
 export const addReview=async(id,o)=>{const c=await one('srs',id);if(!c)await store('srs',id,{id,step:0,lapses:0,added:Date.now(),due:dayAdd(day(),o.in??1),...o})};
 export async function due(){const t=day();return(await list('srs')).filter(s=>s.due<=t&&s.href).sort((a,b)=>(b.lapses-a.lapses)||((b.why==='确定却答错')-(a.why==='确定却答错'))||a.due.localeCompare(b.due))}
 /* 稳定掌握：两个不同日期、两道不同的题，都是无提示独立完成，而且至少一道是换了情境的输出题 */
-export function mastery(att){const m={};for(const a of att){if(!a.lesson||a.hint||a.conf==='guess'||!isOk(a.result))continue;(m[a.lesson]??=[]).push(a)}const o={};for(const k in m){const ds=new Set(m[k].map(a=>a.day)),qs=new Set(m[k].map(a=>a.qid)),fresh=m[k].some(a=>/transfer|open|produce|scene|clip/.test(a.type));o[k]=ds.size>1&&qs.size>1&&fresh}return o}
+export function mastery(att){const m={};for(const a of att){if(!a.lesson||a.hint||a.retry||a.ctx==='unscored'||a.conf==='guess'||!isOk(a.result))continue;(m[a.lesson]??=[]).push(a)}const o={};for(const k in m){const ds=new Set(m[k].map(a=>a.day)),qs=new Set(m[k].map(a=>a.qid)),fresh=m[k].some(a=>/transfer|open|produce|scene|clip/.test(a.type));o[k]=ds.size>1&&qs.size>1&&fresh}return o}
 export const place=(href,label)=>setKv('last',{href,label,ts:Date.now()});
 export const bank={add:async(id,o)=>{await store('bank',id,{id,added:Date.now(),step:0,due:dayAdd(day(),1),...o});emit('data',{store:'bank'})},has:async id=>!!(await one('bank',id)),del:id=>drop('bank',id)};

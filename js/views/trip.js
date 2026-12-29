@@ -36,6 +36,7 @@ async function load(){
  return {book,last:old?.index<108?old.index:null}
 }
 const url=i=>'#/lesson/'+ids[i]
+const vo=(id,n)=>`VO-${id}-ex${n}`
 const box=(cls,...kids)=>h('div',{class:cls},kids)
 const label=t=>box('eyebrow',t)
 const names=['看懂一句话','找出规律','选一句','拼出句子','帮同事校对','试着改写','自己表达','换个场景']
@@ -45,14 +46,16 @@ const name=i=>titles[ids[i]]||get(i).zh
 const done=(s,i)=>s.book[ids[i]]?.hits.length===8
 const count=(s,c)=>ids.slice(c*9,c*9+9).filter(id=>s.book[id]?.hits.length===8).length
 const total=s=>ids.filter((id,i)=>done(s,i)).length
-const recommend=s=>s.last!=null&&!done(s,s.last)?s.last:Math.max(0,ids.findIndex((_,i)=>!done(s,i)))
+// 「继续」只看真正作答过的课：只翻看过、只读过第 2 步讲解的都不算。没有就按地图找第一节没完成的
+const real=(s,i)=>!!s.book[ids[i]]?.hits.some(n=>n!==1)
+const recommend=s=>{const w=s.work??s.last;return w!=null&&real(s,w)&&!done(s,w)?w:Math.max(0,ids.findIndex((_,i)=>!done(s,i)))}
 function garden(s,c){
  const start=9*c
  return box('mapbox',
  box('triphead chapter',box('ctitle',label('CHAPTER '+no(c+1)),h('h2',null,chapters[c][0])),box('arrows',c>0&&link('#/path/'+c,'‹'),h('span',null,count(s,c)+' / 9 课'),c<11&&link('#/path/'+(c+2),'›'))),
  h('p',{class:'guide'},chapters[c][1]+'　每一课都可以直接点开。'),
  box('trail',ids.slice(start,start+9).map((id,j)=>{
- const i=start+j,l=s.book[id],ok=done(s,i),next=i===recommend(s)&&!ok
+ const i=start+j,l=s.book[id]?.hits.length?s.book[id]:null,ok=done(s,i),next=i===recommend(s)&&!ok
  return h('a',{href:url(i),class:'stop '+(ok?'learned':next?'now':l?'part':'')},
  box('island',h('span',null,ok?'✓':no(j+1))),
  h('strong',null,name(i)),h('small',null,ok?'已完成 · 重温':l?'已学 '+l.hits.length+'/8 步':next?'建议从这里开始':'去看看'))
@@ -68,15 +71,15 @@ export async function story(root,[c]){
 }
 export async function home(root){
  const s=await load(),i=recommend(s),c=Math.floor(i/9),end=total(s)===108
- const g=get(i),l=s.book[ids[i]]
+ const g=get(i),l=real(s,i)?s.book[ids[i]]:null,seen=s.seen
  document.title='我的课程 · English Mastery'
  root.classList.add('trip','orchard')
  put(root,box('triphead welcome',box('hello',h('b',null,st.S.profile.name==='我的学习档案'?'English Studio':'Hello, '+st.S.profile.name)),swatches()),
  box('boarding',hero(),box('headline',
- box('tagline',end?'全程完成':(l?'上次学到':'推荐学习')+'　·　第 '+(c+1)+' 章 第 '+(i%9+1)+' 课'),
+ box('tagline',end?'全程完成':(l?'上次学到':'按地图继续')+'　·　第 '+(c+1)+' 章 第 '+(i%9+1)+' 课'),
  h('h1',null,end?'给未来的自己写封信':name(i)),h('p',null,end?'试试用英文讲一讲，你现在能做什么。':i===0?'Mia 问文件准备好了没。选一个词，把你的回复补完整。':g.outcome),
  end?link('#/writing','去写一段  →','fly'):link(url(i),l?'继续第 '+(l.step+1)+' 步  →':i===0?'开始第一课  →':'开始这一课  →','fly'))),
- box('triphead soundlinks',link('#/listen','▶　美式听音跟读'),link('#/listen/1','高分剧练听力　→')),box('triphead section',h('h2',null,'我的学习地图'),link('#/path','已完成 '+total(s)+' / 108 课　查看全图 ↗')),
+ seen!=null&&seen!==i&&box('triphead lastseen',link(url(seen),'最近看过：'+name(seen)+'　→')),box('triphead soundlinks',link('#/listen','▶　美式听音跟读'),link('#/listen/1','高分剧练听力　→')),box('triphead section',h('h2',null,'我的学习地图'),link('#/path','已完成 '+total(s)+' / 108 课　查看全图 ↗')),
  garden(s,c),album(ids,s),
  box('triphead',link('#/quick','需要马上回消息？'),link('#/warmup','附加情境练习')))
 }
@@ -86,7 +89,7 @@ export async function path(root,[n]){
  document.title='学习地图 · English Mastery'
  if(chapters[c]){put(root,link('#/path','← 全部章节'),garden(s,c));return}
  put(root,label('MY JOURNEY   /   '+total(s)+' OF 108'),h('h1',null,'我的学习地图'),h('p',{class:'dim'},'顺着走，或任选一章。圆点代表每课的进度，琥珀色表示学过一部分，绿色表示完成。'),
- box('world',chapters.map(([title,tip],j)=>link('#/path/'+(j+1),[box('triphead',label('CHAPTER '+no(j+1)),h('span',null,count(s,j)+' / 9')),h('h2',null,title),h('p',null,tip),box('beads',ids.slice(9*j,9*j+9).map(id=>h('i',{class:s.book[id]?.hits.length===8?'full':s.book[id]?'partial':''})))],'country'))),album(ids,s))
+ box('world',chapters.map(([title,tip],j)=>link('#/path/'+(j+1),[box('triphead',label('CHAPTER '+no(j+1)),h('span',null,count(s,j)+' / 9')),h('h2',null,title),h('p',null,tip),box('beads',ids.slice(9*j,9*j+9).map(id=>h('i',{class:s.book[id]?.hits.length===8?'full':s.book[id]?.hits.length?'partial':''})))],'country'))),album(ids,s))
 }
 const chats={
  G28:['Mia  ·  How many people are coming?','人数变了。空格里应该用哪个词？','The number of guests ___ changed.','has','have','主语的中心词是单数 number。','guests 虽然离空格近，但 of guests 只是说明谁的数量。'],
@@ -133,7 +136,7 @@ function opener(u,enable){
  if(good){opts.querySelectorAll('button').forEach(b=>b.disabled=true);line.append(speak('The file is ready.'));line.after(message('Mia · Thanks! Could you send me the link?'));enable()}
  },'pick'))
  }else{
- line.append(speak(e.en))
+ line.append(speak(e.en,'en-US',vo(u.id,0)))
  const choices=u.examples.slice(0,2)
  if(Math.random()<.5)choices.reverse()
  for(const a of choices)opts.append(btn(a.zh,()=>{
@@ -150,7 +153,7 @@ function rule(u){
  const tip=box('reply','点一块，看它在句子里做什么。')
  return [first&&box('crumbs',[['The file','主语 · 我们说的是文件。'],['is','系动词 · 把主语和状态连起来。'],['ready.','补语 · 告诉对方文件处于什么状态。']].map(([t,v])=>btn(t,()=>put(tip,v),'pick'))),first&&tip,
  h('p',{class:'lead'},rich(show('intuition'))),box('formula',list('form')),more('在什么情况下用？',list('use')),
- more('再听几个例子',u.examples.map(e=>exLine(e.en,e.zh))),u.contrasts.length>0&&more('比较两种说法',u.contrasts.map(a=>h('p',null,a.a,h('br'),a.b,h('br'),a.difference))),more('听的时候留意',list('listen'))]
+ more('再听几个例子',u.examples.map((e,n)=>exLine(e.en,e.zh,{id:vo(u.id,n)}))),u.contrasts.length>0&&more('比较两种说法',u.contrasts.map(a=>h('p',null,a.a,h('br'),a.b,h('br'),a.difference))),more('听的时候留意',list('listen'))]
 }
 export async function lesson(root,[id]){
  const pid=st.S.pid,state=await load(),i=ids.indexOf(id)
@@ -162,10 +165,10 @@ export async function lesson(root,[id]){
  root.classList.add('trip')
  function save(){
  if(pid!==st.S.pid)return
- state.last=i;entry.step=step
+ state.seen=i;entry.step=step
  return st.setKv(key,state)
  }
- function covered(){if(!entry.hits.includes(step))entry.hits.push(step)}
+ function covered(){if(!entry.hits.includes(step))entry.hits.push(step);if(step!==1)state.work=i}
  function jump(to){
  if(pid!==st.S.pid)return
  version++
@@ -214,7 +217,7 @@ export async function lesson(root,[id]){
  if(pass!==version)return
  if(st.isOk(r.result)){put(help);enable()}
  else coach.react(false),put(controls,btn('再试一次',()=>jump(step),'primary'),skip()),
- put(help,h('p',null,'回头看一个例子，再试一次。'),exLine(u.examples[0].en,u.examples[0].zh),more('展开这条规律',rule(u)))
+ put(help,h('p',null,'回头看一个例子，再试一次。'),exLine(u.examples[0].en,u.examples[0].zh,{id:vo(id,0)}),more('展开这条规律',rule(u)))
  }}),help)
  }
  }

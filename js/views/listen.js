@@ -1,6 +1,6 @@
 import {h,put,btn,toast} from '../lib/dom.js'
 import {page,more} from '../ui.js'
-import {Player,demo,stopAll,enVoices,accentName} from '../audio.js'
+import {Player,demo,stopAll,enVoices,accentName,info,sourceLabel} from '../audio.js'
 import {recorder,recording} from '../rec.js'
 import {grammar} from '../content.js'
 const cards=[
@@ -31,7 +31,6 @@ const cards=[
  ['That’s a bit awkward, isn’t it?','这有点尴尬，对吧？','比较句尾上扬和下降。']],'fleabag/s01','第 1 季 · 100%']
 ]
 const link=(to,t)=>h('a',{href:to},t)
-const accents=['en-US','en-GB','en-AU','en-IN','en-SG','en-MY','en-CA','en-IE','en-NZ','en-ZA']
 export async function listen(root,[key]){
  let i=Number(key)||0,unit
  if(/^G\d+$/.test(key||'')){
@@ -41,47 +40,55 @@ export async function listen(root,[key]){
  if(!cards[i])i=0
  const a=unit||cards[i],back=unit?'#/lesson/'+key:'#/'
  const section=h('div',{class:'listenbox'})
- const choices=h('select',{'aria-label':'选择口音'})
  const label=h('p',{class:'dim small','aria-live':'polite'})
  const control=h('div')
  const deck=h('div',{class:'practice'})
  const feedback=h('span',{'aria-live':'polite',class:'small'})
- let idx=0,loc='en-US',r
- function voices(){
- const langs=new Set(enVoices().map(v=>v.lang.replace('_','-')))
- put(choices,[...new Set([...accents,...langs])].map(x=>h('option',{value:x},accentName(x)+(langs.has(x)?'':' · 本机未检测到'))))
- choices.value=loc
- const available=enVoices().find(v=>v.lang.replace('_','-')===loc)
- put(label,loc==='en-US'&&!unit&&!available?'本机暂未检测到美式语音，改用内置美式合成示范。':available?'设备朗读 · '+accentName(loc)+'（'+loc+'）':'暂未检测到'+accentName(loc)+'语音。可以试播或改选已安装的口音。若无声音，请在系统语音设置中添加 English (United States)，再重新打开网页。')
+ let idx=0,src='',r,tools
+ // 内置美式示范排第一；后面只列设备上真有的口音。一个都没有就不出现播放键，只留文字和录音
+ const file=n=>unit?'VO-'+key+'-ex'+n:'US-demo-'+i+'-'+n
+ const lang=v=>v.lang.replace('_','-')
+ function sources(){
+ const o=[]
+ if(info(file(idx)).kind==='file')o.push(['file','美式 · 内置示范'])
+ const all=[...new Set(enVoices().map(lang))]
+ for(const l of all.filter(l=>l!=='en-US'||!o.length).sort((x,y)=>(y==='en-US')-(x==='en-US')||(y==='en-GB')-(x==='en-GB')))o.push([l,accentName(l)+' · 设备朗读'])
+ return o
  }
- choices.onchange=()=>{stopAll();loc=choices.value;put(feedback);voices()}
- voices();addEventListener('em-voices',voices)
- function play(rate,built=false){
- const sample=!unit&&loc==='en-US'
- const useFile=sample&&(built||!enVoices().some(v=>v.lang.replace('_','-')===loc))
+ const now=()=>{const o=sources();return o.find(x=>x[0]===src)||o[0]||null}
+ const locOf=x=>x==='file'?'en-US':x
+ function sync(){
+ const o=sources(),cur=now()
+ put(control,o.length>1?h('label',null,'示范口音　',h('select',{'aria-label':'选择口音',onchange:e=>{stopAll();src=e.target.value;put(feedback);sync()}},o.map(x=>h('option',{value:x[0],selected:x[0]===cur[0]},x[1])))):cur?h('p',null,'示范口音　',h('b',null,cur[1])):null,cur&&label)
+ label.textContent=cur?sourceLabel(cur[0]==='file'?file(idx):null,locOf(cur[0])):''
+ if(tools)tools.hidden=!cur
+ }
+ addEventListener('em-voices',sync)
+ function play(rate){
+ const cur=now()
+ if(!cur)return
  if(recording())return toast('请先停止录音，再听示范。')
- if(!useFile&&!('speechSynthesis'in self))return put(feedback,'当前浏览器没有朗读功能。')
- if(!useFile&&enVoices().length&&!enVoices().some(v=>v.lang.replace('_','-')===loc))return put(feedback,'没有匹配的语音，请切换口音。')
  section.querySelectorAll('audio').forEach(a=>a.pause())
  stopAll()
- const p=new Player([{id:'demo',en:a[3][idx][0],locale:loc,audio:useFile?'US-demo-'+i+'-'+idx:null}])
+ const p=new Player([{id:'demo',en:a[3][idx][0],locale:locOf(cur[0]),audio:cur[0]==='file'?file(idx):null}])
  p.rate=rate
- p.on=(event,msg)=>{if(event==='error'&&sample&&!useFile){play(rate,true);return}if(event==='error')put(feedback,msg||'朗读失败，请检查设备语音。');if(event==='end')put(feedback,'轮到你了，按「开始录音」跟读。')}
- put(feedback,(useFile?'内置合成示范 · ':'')+accentName(loc)+' · '+rate+'×')
+ p.on=(event,msg)=>{if(event==='error')put(feedback,msg||'这次没有放出来，可以再点一次，或先照着文字念。');if(event==='end')put(feedback,'轮到你了，按「开始录音」跟读。')}
+ put(feedback,cur[1]+' · '+rate+'×')
  p.play(0)
  }
  function draw(){
- const [en,zh,tip]=a[3][idx]
+ const [en,zh,tip]=a[3][idx],n=idx
  put(feedback)
  if(!r)r=[]
- if(!r[idx])r[idx]=recorder({id:'shadow-'+(unit?key:i)+'-'+idx,label:'跟读 · '+en,ref:en,max:60,demo:()=>{const has=enVoices().some(v=>v.lang.replace('_','-')===loc);return demo(en,loc,!unit&&loc==='en-US'&&!has?'US-demo-'+i+'-'+idx:null)}})
- put(deck,h('small',null,'第 '+(idx+1)+' / '+a[3].length+' 句'),h('h2',{class:'en',lang:'en'},en),more('看中文',h('p',null,zh)),h('p',null,tip),h('div',{class:'row wrap'},btn('▶ 正常听',()=>play(1),'primary'),btn('慢速 0.8×',()=>play(.8)),!unit&&btn('内置美式示范',()=>{loc='en-US';voices();play(1,true)},'ghost'),btn('停止朗读',()=>{stopAll();put(feedback)})),feedback,h('h3',null,'跟着念，再听自己的声音'),r[idx],h('div',{class:'row wrap'},btn('上一句',()=>go(-1),'ghost',{disabled:idx===0}),btn('下一句 →',()=>go(1),'ghost',{disabled:idx===a[3].length-1})))
+ if(!r[idx])r[idx]=recorder({id:'shadow-'+(unit?key:i)+'-'+idx,label:'跟读 · '+en,ref:en,max:60,can:()=>!!now(),demo:()=>{const c=now();return demo(en,locOf(c[0]),c[0]==='file'?file(n):null)}})
+ tools=h('div',{class:'row wrap'},btn('▶ 正常听',()=>play(1),'primary'),btn('慢速 0.8×',()=>play(.8)),btn('停止朗读',()=>{stopAll();put(feedback)}))
+ put(deck,h('small',null,'第 '+(idx+1)+' / '+a[3].length+' 句'),h('h2',{class:'en',lang:'en'},en),more('看中文',h('p',null,zh)),h('p',null,tip),tools,feedback,h('h3',null,'跟着念，再听自己的声音'),r[idx],h('div',{class:'row wrap'},btn('上一句',()=>go(-1),'ghost',{disabled:idx===0}),btn('下一句 →',()=>go(1),'ghost',{disabled:idx===a[3].length-1})))
+ sync()
  }
  function go(n){if(recording())return toast('请先停止录音。');section.querySelectorAll('audio').forEach(x=>x.pause());stopAll();idx+=n;draw()}
- put(control,h('label',null,'示范口音　',choices),label)
  const nav=h('div',{class:'row wrap'},cards.map((c,n)=>h('a',{class:!unit&&i===n?'btn primary small':'btn small',href:'#/listen/'+n},c[0].split(' · ')[0])))
  put(section,nav,h('section',{class:'brief'},h('small',null,a[1]),h('h2',null,a[0]),h('p',null,a[2]),a[4]&&[h('a',{href:'https://www.rottentomatoes.com/tv/'+a[4],target:'_blank',rel:'noopener noreferrer'},'Rotten Tomatoes 影评人好评率 · '+a[5]+' ↗'),h('p',{class:'small dim'},'下方为原创同场景练习。看正片时请在自己的播放平台选一小段，先不看字幕，再用英文字幕核对。')],control,deck),h('div',{class:'row wrap'},link(back,unit?'回本课':'回首页'),link('#/speaking/S08','美式口音课'),link('#/speaking/S13','影子跟读'),link('#/drama','原创短剧'),link('#/recordings','我的录音')))
  page(root,'听音跟读','先听示范，再开麦跟读。录完按停止，用播放器回听，想留着对比再点「保留」。',section)
  draw()
- return ()=>{removeEventListener('em-voices',voices);r?.forEach(v=>v?.cleanup())}
+ return ()=>{removeEventListener('em-voices',sync);r?.forEach(v=>v?.cleanup())}
 }

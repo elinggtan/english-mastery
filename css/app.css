@@ -83,3 +83,11 @@ details.more{margin:10px 0;border:1px solid var(--line);border-radius:var(--r);b
 @media print{.nav,.top,.noprint,#toast,#idle,.ibtn{display:none!important}body{padding:0;background:#fff;color:#000}main{max-width:none;padding:0}.tw{border:0;overflow:visible}td,th{padding:3px 6px;font-size:10pt}tr{break-inside:avoid}}
 .opt{flex-wrap:wrap}.opt .mk{flex:none;width:1.2em;color:var(--blue)}.opt .mk+span{flex:1 1 0;min-width:0}.opt small{flex-basis:100%;padding-left:1.95em;color:var(--dim);font-size:.9rem}.opt.right .mk{color:var(--green)}.opt.wrong .mk{color:var(--red)}
 blockquote{margin:12px 0;padding:10px 16px;border-left:3px solid var(--blue);background:var(--soft);border-radius:0 var(--r) var(--r) 0;white-space:pre-wrap}.how{background:var(--soft);border-radius:var(--r);padding:10px 14px;margin:10px 0;font-size:.94rem}.how ol{margin:.4em 0 0;padding-left:1.4em}.pips .done{background:var(--blue)}.qa{margin:12px 0}.qt .tag{margin-left:0}.fb:empty{display:none}
+/* 示范放不出来时整组收起；没听到之前听辨题先锁住 */
+[hidden]{display:none!important}
+.nw:has(>.say[hidden]),.say[hidden]+.tag{display:none}
+.src-t.pre{white-space:pre-line}
+.q.wait .opts,.q.wait .acts{opacity:.45}
+.gate{margin:.5rem 0}
+.lastseen{font-size:.95rem}
+.player.mute .srcl{display:none}
